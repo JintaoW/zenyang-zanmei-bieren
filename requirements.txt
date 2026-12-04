@@ -1,0 +1,28 @@
+# 书稿整理流水线 · 完整依赖
+# 环境：Python 3.13 / Windows
+# 用法：python -m venv .venv
+#       .venv/Scripts/python.exe -m pip install -r requirements.txt
+#
+# 版本为《老实人启蒙》实测可用的组合，勿随意升级。
+
+# ---- 站点 ----
+mkdocs==1.6.1
+mkdocs-material==9.8.2
+pymdown-extensions==13.1.2
+jieba==0.42.1
+
+# ---- 离线 PDF ----
+pypdf==7.2.0
+
+# ---- OCR ----
+rapidocr==3.10.0
+onnxruntime==1.32.0
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+pyclipper==1.4.0
+shapely==2.2.0
+PyYAML==6.0.4
+requests==2.34.2
+tqdm==4.70.1
+six==1.17.0

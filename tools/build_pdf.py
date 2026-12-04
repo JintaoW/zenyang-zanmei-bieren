@@ -1,0 +1,563 @@
+"""生成离线阅读版：把所有章节渲染成单一 HTML，再经 Edge 无头浏览器打印为 PDF。
+
+用法：
+    python tools/build_pdf.py            # 只生成 work/print.html
+    python tools/build_pdf.py --pdf      # 再打印成 PDF（带页脚页码）
+
+版式：ISO B5（176×250mm），正文仿宋，提要引文楷体，标题黑体；封面 → 版权页 → 目次 → 序言 → 正文。
+页脚页码由 Chromium 打印模板生成，只印在正文段，第一章首页为第 1 页；
+封面、版权页、目次、序言均不编页码，合书后按正文页码装订。
+页码注释 <!-- pXXX --> 保留在 HTML 里，浏览器不渲染，PDF 中不可见。
+"""
+import base64
+import json
+import re
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+import markdown
+
+ROOT = Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
+WORK = ROOT / "work"
+EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+
+PARTS = [
+    (None, None, [
+        ("preface", "序言　正直、善良的人更应该学点处世技巧"),
+        ("ch01", "第一章　为什么要学会赞美别人"),
+        ("ch02", "第二章　能否慷慨赞美别人是衡量自己水平的标志"),
+        ("ch03", "第三章　领导怎样称赞下属"),
+        ("ch04", "第四章　怎样称赞领导"),
+        ("ch05", "第五章　怎样称赞男人"),
+        ("ch06", "第六章　怎样赞美女人"),
+        ("ch07", "第七章　家长怎样称赞孩子"),
+        ("ch08", "第八章　怎样赞美陌生人"),
+        ("ch09", "第九章　怎样赞美长辈"),
+        ("ch10", "第十章　怎样赞美年轻人"),
+        ("ch11", "第十一章　赞美别人的一般技巧"),
+        ("ch12", "第十二章　赞美别人的忌讳"),
+    ]),
+]
+
+APPENDIX = ("errata", "附录　整理勘误")
+
+# 章末只剩一两行、独占一页的章，轻微压缩行距把尾巴收回上一页。
+# 视觉上 1.665 与全书 1.68 的差别不可辨，但每页可多容半行，全章累计足够。
+TIGHT = {"ch10"}
+
+EXTS = ["attr_list", "md_in_html", "tables", "admonition", "toc"]
+
+CSS = """
+/* 奇偶页镜像：内侧（装订侧）23mm，外侧 19mm，版心仍为 134mm */
+@page { size: 176mm 250mm; margin: 20mm 19mm 20mm 23mm; }
+@page :left { margin-left: 19mm; margin-right: 23mm; }
+* { box-sizing: border-box; }
+body {
+  font-family: "FangSong", "STFangsong", "仿宋", serif;
+  font-size: 10.5pt; line-height: 1.68; color: #000; margin: 0;
+  text-align: justify; text-justify: inter-ideograph;
+}
+/* ---------- 封面 ---------- */
+.cover {
+  page-break-after: always; text-align: center;
+  height: 210mm; display: flex; flex-direction: column;
+}
+.cover .head { padding-top: 38mm; }
+.cover .title {
+  font-family: "SimHei", "Heiti SC", sans-serif; font-size: 34pt;
+  letter-spacing: 7pt; margin-bottom: 8mm;
+}
+.cover .sub { font-size: 13pt; letter-spacing: 2pt; color: #333; }
+.cover .sub .lat { letter-spacing: 0; }
+.cover .mid { margin-top: 52mm; font-size: 12.5pt; line-height: 2.4; color: #111; }
+.cover .pub {
+  margin-top: auto; padding-bottom: 6mm;
+  font-family: "SimHei", "Heiti SC", sans-serif;
+  font-size: 13pt; letter-spacing: 3pt;
+}
+/* ---------- 版权页 ---------- */
+.copyright {
+  page-break-after: auto; padding-top: 8mm;
+  font-size: 9pt; line-height: 1.75;
+}
+.copyright .cip {
+  font-size: 8.5pt; line-height: 1.65; margin-bottom: 5mm;
+  padding-bottom: 3.5mm; border-bottom: 0.5pt solid #bbb;
+}
+.copyright .crtitle {
+  font-family: "SimHei", sans-serif; font-size: 15pt; text-align: center;
+  letter-spacing: 1.5pt; margin: 0 0 4.5mm;
+}
+.copyright table.credits { border: none; width: 100%; margin: 0; }
+.copyright table.credits td {
+  border: none; padding: 0.1em 0; font-size: 9pt;
+  line-height: 1.6; vertical-align: top;
+}
+.copyright table.credits td.k {
+  box-sizing: content-box; width: 6em; padding-right: 1.2em; white-space: nowrap;
+  text-align: justify; text-align-last: justify; color: #000;
+}
+.copyright table.credits td.v { padding-left: 0.15em; }
+.copyright .legal {
+  display: flex; justify-content: space-between;
+  font-size: 8.8pt; margin-top: 4mm; padding-top: 2.5mm;
+  border-top: 0.5pt solid #999;
+}
+.copyright .colophon {
+  margin-top: 4mm; padding-top: 3mm; border-top: 0.5pt dashed #bbb;
+  font-size: 8.8pt; color: #333; line-height: 1.85; text-align: justify;
+}
+/* ---------- 目次 ---------- */
+.toc { page-break-after: always; padding-top: 6mm; }
+.toc h1 {
+  font-family: "SimHei", sans-serif; font-size: 18pt; text-align: center;
+  margin: 0 0 10mm; letter-spacing: 5pt;
+  padding-top: 0; page-break-before: avoid; page-break-after: avoid;
+}
+.toc ul { list-style: none; padding: 0; margin: 0; }
+.toc li { margin: 0.14em 0; font-size: 11pt; line-height: 1.45; }
+.toc li.lv1 { margin-top: 0.42em; display: flex; align-items: baseline; }
+.toc li.lv1 .tt { font-family: "SimHei", sans-serif; }
+.toc li.lv1 a { font-family: "SimHei", sans-serif; }
+.toc li.lv1 .dots, .toc li.lv2 .dots, .toc li.lv3 .dots {
+  flex: 1 1 auto; margin: 0 0.3em 0 0.45em; border-bottom: 0.6pt dotted #aaa;
+  position: relative; top: -0.22em;
+}
+.toc li.lv1 .pn { font-family: "SimSun", serif; font-size: 10pt; }
+.toc li.lv2 {
+  padding-left: 2.2em; font-size: 10.2pt; color: #333;
+  display: flex; align-items: baseline; margin-top: 0.04em; line-height: 1.4;
+}
+.toc li.lv2 .dots { border-bottom-color: #c4c4c4; margin-left: 0.4em; }
+.toc li.lv2 .pn { font-family: "SimSun", serif; font-size: 9.5pt; color: #444; }
+.toc li.lv3 {
+  padding-left: 4.6em; font-size: 9.8pt; color: #444;
+  display: flex; align-items: baseline; margin-top: 0.02em; line-height: 1.38;
+}
+.toc li.lv3 .dots { border-bottom-color: #d2d2d2; margin-left: 0.4em; }
+.toc li.lv3 .pn { font-family: "SimSun", serif; font-size: 9.2pt; color: #555; }
+.toc li.part {
+  font-family: "SimHei", sans-serif; font-size: 11.5pt; letter-spacing: 1pt;
+  margin: 0.95em 0 0.4em; color: #000;
+}
+.toc a { color: inherit; text-decoration: none; }
+/* ---------- 正文 ---------- */
+h1 {
+  font-family: "SimHei", "Heiti SC", sans-serif; font-size: 24pt;
+  text-align: center; margin: 0 0 11mm; padding-top: 14mm;
+  letter-spacing: 2.5pt; page-break-before: always; page-break-after: avoid;
+}
+h2 {
+  font-family: "SimHei", sans-serif; font-size: 14.5pt;
+  margin: 1.6em 0 0.6em; page-break-after: avoid; letter-spacing: 0.5pt;
+}
+h3 {
+  font-family: "SimHei", sans-serif; font-size: 12pt;
+  margin: 1.25em 0 0.45em; page-break-after: avoid;
+}
+p { text-indent: 2em; margin: 0.28em 0; orphans: 2; widows: 2; }
+section.tight { line-height: 1.665; }
+blockquote {
+  margin: 1em 0 1.2em; padding: 0.6em 1em 0.6em 1.1em;
+  border-left: 2.5pt solid #8a6a4f; background: #faf7f4;
+  font-family: "KaiTi", "STKaiti", "楷体", serif;
+  font-size: 10pt; line-height: 1.6; color: #222;
+}
+blockquote p { text-indent: 0; margin: 0.2em 0; }
+.booklist { padding-left: 2em; line-height: 1.95; margin: 0.15em 0 0.5em; }
+.booklist p { text-indent: 0; margin: 0; }
+.signature { text-align: right; margin: 2.2em 1.4em 0 0; }
+.signature p { text-indent: 0; margin: 0.1em 0; line-height: 1.9; }
+.appendix table { table-layout: fixed; }
+.appendix th, .appendix td { word-break: break-all; }
+table { border-collapse: collapse; width: 100%; font-size: 9pt; margin: 0.9em 0; }
+th, td { border: 0.5pt solid #999; padding: 0.32em 0.45em; text-indent: 0; }
+th { background: #f2eee9; font-family: "SimHei", sans-serif; font-weight: normal; }
+td { line-height: 1.5; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+thead { display: table-header-group; }
+hr { border: none; border-top: 0.5pt solid #ccc; margin: 1.2em 0; }
+a { color: #000; text-decoration: none; }
+"""
+
+COVER = """
+<div class="cover">
+  <div class="head">
+    <div class="title">怎样赞美别人</div>
+    <div class="sub"><span class="lat">JR</span> 人际自助丛书</div>
+  </div>
+  <div class="mid">
+    主编　理纲　义菊<br>
+    作者　理纲　义菊　高富峰　薛凯　李毅
+  </div>
+  <div class="pub">中国文联出版公司</div>
+</div>
+"""
+
+COPYRIGHT = """
+<div class="copyright">
+  <div class="cip">
+    <b>图书在版编目（CIP）数据</b><br>
+    怎样赞美别人／李刚主编．—北京：中国文联出版公司，1997.9<br>
+    ISBN 7-5059-2807-4<br>
+    Ⅰ．怎…　Ⅱ．李…　Ⅲ．人际关系-通俗读物　Ⅳ．C912.1<br>
+    中国版本图书馆 CIP 数据核字（97）第 21295 号
+  </div>
+  <div class="crtitle">怎样赞美别人</div>
+  <table class="credits">
+    <tr><td class="k">主编</td><td>李刚</td></tr>
+    <tr><td class="k">作者</td><td>理纲　义菊　高富峰　薛凯　李毅</td></tr>
+    <tr><td class="k">丛书</td><td>JR 人际自助丛书</td></tr>
+    <tr><td class="k">责任编辑</td><td>王军</td></tr>
+    <tr><td class="k">责任印制</td><td>胡元义</td></tr>
+    <tr><td class="k">出版发行</td><td>中国文联出版公司</td></tr>
+    <tr><td class="k">发行部</td><td>农展馆南里 10 号　邮编 100026</td></tr>
+    <tr><td class="k">经销</td><td>新华书店总店北京发行所</td></tr>
+    <tr><td class="k">印刷</td><td>北京兰空印刷厂</td></tr>
+    <tr><td class="k">开本</td><td>850×1168 毫米 1/32　印张 9.625　插页 2 页</td></tr>
+    <tr><td class="k">字数</td><td>195 千字</td></tr>
+    <tr><td class="k">版次</td><td>1999 年 2 月第 2 版第 1 次印刷</td></tr>
+    <tr><td class="k">印数</td><td>1—5300 册　定价 14.80 元</td></tr>
+    <tr><td class="k">书号</td><td>ISBN 7-5059-2807-4/I·2092</td></tr>
+  </table>
+  <div class="legal">
+    <span>版权所有，翻印必究</span><span>如有印装质量问题，请直接与出版社联系</span>
+  </div>
+  <div class="colophon">
+    本电子版据原书扫描件逐页识别整理。文字、标点、分章一仍其旧，原书排印疑误不改，
+    仅订正识别过程中产生的明显字形错误。整理中所见原书疑误另见书末附录，备查而不入正文。
+  </div>
+</div>
+"""
+
+
+def md_path(name):
+    """章节 md 路径；篇首页放在子目录的 index.md。"""
+    p = DOCS / f"{name}.md"
+    return p if p.exists() else DOCS / name / "index.md"
+
+
+def render(name):
+    text = md_path(name).read_text(encoding="utf-8")
+    md = markdown.Markdown(extensions=EXTS)
+    return md.convert(text)
+
+
+def headings():
+    """{章 key: [本节 h2 标题, ...]}，按原文顺序。"""
+    out = {}
+    for _, _, cs in PARTS:
+        for key, _t in cs:
+            md = md_path(key).read_text(encoding="utf-8")
+            rows = [(2, t.strip()) for t in re.findall(r"^## (.+)$", md, re.M)]
+            rows += [(3, t.strip()) for t in re.findall(r"^### (.+)$", md, re.M)]
+            # 按正文出现顺序重排，取原文件中标题的先后
+            order = []
+            for m in re.finditer(r"^(#{2,3}) (.+)$", md, re.M):
+                order.append((2 if len(m.group(1)) == 2 else 3, m.group(2).strip()))
+            out[key] = order or rows
+    return out
+
+
+def toc_row(anchor, title, pn, level):
+    if pn:
+        return (f'<li class="lv{level}"><span class="tt">{title}</span>'
+                f'<span class="dots"></span><span class="pn">{pn}</span></li>')
+    return f'<li class="lv{level}"><a href="#{anchor}">{title}</a></li>'
+
+
+def build_html(pages=None):
+    """生成四段 HTML：封面版权页、目次、序言、正文。
+
+    pages 为 {章 key: 页码} 与 {"章 key#n": 本节页码}，用于在目次里填页码；
+    取不到页码的条目（如序言）不画点线、不印页码。
+    """
+    pages = pages or {}
+    hs = headings()
+    body, toc = [], []
+    for part, pkey, chapters in PARTS:
+        if pkey:
+            html = render(pkey)
+            html = html.replace("<h1>", f'<h1 id="{pkey}">', 1)
+            body.append(html)
+            toc.append(toc_row(pkey, part, pages.get(pkey), 1))
+        for key, title in chapters:
+            if key == "preface":
+                toc.append(toc_row(key, title, None, 1))
+                continue
+            html = render(key)
+            html = html.replace("<h1>", f'<h1 id="{key}">', 1)
+            if key in TIGHT:
+                html = f'<section class="tight">{html}</section>'
+            body.append(html)
+            toc.append(toc_row(key, title, pages.get(key), 1))
+            for i, (lvl, h) in enumerate(hs[key]):
+                a = f"{key}#{i}"
+                toc.append(toc_row(a, h, pages.get(a), lvl))
+
+    akey, atitle = APPENDIX
+    ahtml = re.sub(r"<h1[^>]*>.*?</h1>", f'<h1 id="{akey}">{atitle}</h1>',
+                   render(akey), count=1, flags=re.S)
+    # 四列表格给定列宽，否则自动布局会按最长内容挤压「页码」列
+    cols = ('<colgroup><col style="width:13%"><col style="width:31%">'
+            '<col style="width:29%"><col style="width:27%"></colgroup>')
+    ahtml = ahtml.replace("<table>", "<table>" + cols)
+    body.append(f'<div class="appendix">{ahtml}</div>')
+    toc.append(toc_row(akey, atitle, pages.get(akey), 1))
+
+    toc.insert(0, '<li class="lv1"><span class="tt">卷首　内容提要·采访辑录·名人案例</span></li>')
+    toc_html = '<div class="toc"><h1>目　次</h1><ul>\n' + "\n".join(toc) + "\n</ul></div>"
+
+    head = f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>怎样赞美别人</title>
+<style>{CSS}</style>
+</head>
+<body>
+"""
+    outs = {
+        "front": COVER + COPYRIGHT,
+        "toc": toc_html,
+        "frontmatter": render("frontmatter"),
+        "preface": render("preface"),
+        "main": "".join(body),
+    }
+    paths = {}
+    for name, content in outs.items():
+        p = WORK / f"print_{name}.html"
+        p.write_text(head + content + "\n</body>\n</html>\n", encoding="utf-8")
+        print(p, p.stat().st_size)
+        paths[name] = p
+    return paths
+
+
+FOOTER = (
+    '<div style="width:100%;font-family:SimSun,serif;font-size:9.5pt;color:#222;'
+    'text-align:center;margin:0 0 7mm 0;"><span class="pageNumber"></span></div>'
+)
+HEADER = '<div style="display:none;"></div>'
+
+
+def cdp_pdf(src: Path, dst: Path, port: int = 9411, footer: bool = True):
+    """用 Edge 无头模式的 CDP 接口打印；footer 控制是否印页码。"""
+    proc = subprocess.Popen(
+        [str(EDGE), "--headless=new", "--disable-gpu", "--no-first-run",
+         "--no-default-browser-check", f"--remote-debugging-port={port}",
+         "about:blank"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        base = f"http://127.0.0.1:{port}"
+        for _ in range(80):
+            try:
+                urllib.request.urlopen(base + "/json/version", timeout=1).read()
+                break
+            except Exception:
+                time.sleep(0.25)
+        else:
+            raise RuntimeError("Edge 调试端口未就绪")
+
+        req = urllib.request.Request(
+            base + "/json/new?" + urllib.parse.quote(src.as_uri(), safe=":/?=&%"),
+            method="PUT",
+        )
+        target = json.loads(urllib.request.urlopen(req, timeout=5).read())
+
+        import websocket
+
+        ws = websocket.create_connection(target["webSocketDebuggerUrl"],
+                                         max_size=None, timeout=90)
+        state = {"mid": 0}
+
+        def send(method, params=None):
+            state["mid"] += 1
+            mid = state["mid"]
+            ws.send(json.dumps({"id": mid, "method": method, "params": params or {}}))
+            while True:
+                msg = json.loads(ws.recv())
+                if msg.get("id") == mid:
+                    if "error" in msg:
+                        raise RuntimeError(msg["error"])
+                    return msg.get("result", {})
+
+        send("Page.enable")
+        send("Page.navigate", {"url": src.as_uri()})
+        deadline = time.time() + 60
+        while time.time() < deadline:
+            try:
+                msg = json.loads(ws.recv())
+            except Exception:
+                break
+            if msg.get("method") == "Page.loadEventFired":
+                break
+        time.sleep(0.8)
+
+        res = send("Page.printToPDF", {
+            "displayHeaderFooter": footer,
+            "headerTemplate": HEADER,
+            "footerTemplate": FOOTER,
+            "printBackground": True,
+            "preferCSSPageSize": True,
+            "scale": 1.0,
+        })
+        dst.write_bytes(base64.b64decode(res["data"]))
+        ws.close()
+        print(dst, dst.exists())
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            proc.kill()
+
+
+def locate_pages(pdf: Path):
+    """读正文 PDF，按出现顺序定位各章标题与各节标题所在页（正文首页为第 1 页）。
+
+    用 pdftohtml 的 XML 取字体信息，只保留黑体（标题字体）的行，拼成一条
+    「标题流」，再按顺序查找。正文与提要都是仿宋、楷体，不会混进来，可避开
+    提要里「一、踏踏实实；二、……」这类列举造成的误判。
+    """
+    hs = headings()
+    items = []
+    for part, pkey, cs in PARTS:
+        if pkey:
+            items.append((pkey, part))
+        for key, title in cs:
+            if key == "preface":
+                continue
+            items.append((key, title))
+            for i, (_lvl, h) in enumerate(hs[key]):
+                items.append((f"{key}#{i}", h))
+    items.append(APPENDIX)
+
+    out = subprocess.run(["pdftohtml", "-xml", "-stdout", str(pdf)],
+                         capture_output=True)
+    xml = out.stdout.decode("utf-8", errors="ignore")
+    fonts = {
+        m.group(1): (int(m.group(2)), m.group(3))
+        for m in re.finditer(
+            r'<fontspec id="(\d+)" size="(\d+)" family="([^"]*)"', xml)
+    }
+
+    def heads_of(seg):
+        buf = []
+        for m in re.finditer(r'<text[^>]*font="(\d+)"[^>]*>(.*?)</text>', seg):
+            size, family = fonts.get(m.group(1), (0, ""))
+            if "SimHei" in family and size >= 11:
+                buf.append(m.group(2))
+        return re.sub(r"\s+", "", "".join(buf))
+
+    found, ptr = {}, 0
+    for m in re.finditer(r'<page number="(\d+)"[^>]*>(.*?)</page>', xml, re.S):
+        page, t = int(m.group(1)), heads_of(m.group(2))
+        pos = 0
+        while ptr < len(items):
+            key, title = items[ptr]
+            probe = re.sub(r"\s+", "", title)
+            j = t.find(probe, pos)
+            if j < 0:
+                break
+            found[key] = page
+            pos = j + len(probe)
+            ptr += 1
+
+    missing = [k for k, _ in items if k not in found]
+    return found, missing
+
+
+def main():
+    if "--pdf" not in sys.argv:
+        build_html()
+        return
+
+    build_html({})
+    main_html = WORK / "print_main.html"
+    cdp_pdf(main_html, WORK / "_main.pdf", port=9412, footer=True)
+    pages, missing = locate_pages(WORK / "_main.pdf")
+    if missing:
+        print("目次页码未定位：", missing)
+    print("目次页码：", pages)
+
+    paths = build_html(pages)
+    cdp_pdf(paths["front"], WORK / "_front.pdf", port=9411, footer=False)
+    cdp_pdf(paths["toc"], WORK / "_toc.pdf", port=9413, footer=False)
+    cdp_pdf(paths["frontmatter"], WORK / "_fm.pdf", port=9415, footer=False)
+    cdp_pdf(paths["preface"], WORK / "_pre.pdf", port=9414, footer=False)
+
+    from pypdf import PdfReader, PdfWriter
+
+    seg = [WORK / "_front.pdf", WORK / "_toc.pdf", WORK / "_fm.pdf",
+           WORK / "_pre.pdf", WORK / "_main.pdf"]
+    readers = [PdfReader(str(p)) for p in seg]
+    counts = [len(r.pages) for r in readers]
+    mb = readers[0].pages[0].mediabox
+    pw, ph = float(mb.width), float(mb.height)
+
+    writer = PdfWriter()
+    for p in seg[:4]:
+        writer.append(str(p))
+
+    n_front, n_toc, n_fm, n_pre = counts[0], counts[1], counts[2], counts[3]
+    # 前置页数取偶：正文首页落在物理奇数页，才能与镜像边距的装订方向一致。
+    # 奇数时在序言后补一页空白（书末空白页的常见位置）。
+    blank_before = (n_front + n_toc + n_fm + n_pre) % 2
+    if blank_before:
+        writer.add_blank_page(width=pw, height=ph)
+    writer.append(str(seg[4]))
+    # 全书总页数取偶，末页留白供印刷装订
+    blank_after = len(writer.pages) % 2
+    if blank_after:
+        writer.add_blank_page(width=pw, height=ph)
+
+    base = n_front + n_toc + n_fm + n_pre + blank_before
+    hs = headings()
+    writer.add_outline_item(title="封面", page_number=0)
+    writer.add_outline_item(title="版权页", page_number=1)
+    writer.add_outline_item(title="目次", page_number=n_front)
+    writer.add_outline_item(title="卷首　内容提要·采访辑录·名人案例",
+                            page_number=n_front + n_toc)
+    writer.add_outline_item(title="序言　正直、善良的人更应该学点处世技巧", page_number=n_front + n_toc + n_fm)
+    for part, pkey, cs in PARTS:
+        part_item = None
+        if pkey and pkey in pages:
+            part_item = writer.add_outline_item(title=part, page_number=base + pages[pkey] - 1)
+        for key, title in cs:
+            if key == "preface" or key not in pages:
+                continue
+            ch_item = writer.add_outline_item(
+                title=title, page_number=base + pages[key] - 1, parent=part_item)
+            for i, (lvl, h) in enumerate(hs.get(key, [])):
+                a = f"{key}#{i}"
+                if lvl == 2 and a in pages:
+                    writer.add_outline_item(
+                        title=h, page_number=base + pages[a] - 1, parent=ch_item)
+
+    if APPENDIX[0] in pages:
+        writer.add_outline_item(
+            title=APPENDIX[1], page_number=base + pages[APPENDIX[0]] - 1)
+
+    writer.add_metadata({
+        "/Title": "怎样赞美别人",
+        "/Author": "理纲　义菊　高富峰　薛凯　李毅",
+        "/Subject": "JR 人际自助丛书（中国文联出版公司 1999 年第 2 版）OCR 整理本",
+        "/Keywords": "赞美，称赞，人际关系，处世技巧，李刚，JR 人际自助丛书",
+        "/Creator": "MkDocs + Edge CDP + pypdf",
+    })
+
+    out = ROOT / "怎样赞美别人_离线阅读版.pdf"
+    with open(out, "wb") as f:
+        writer.write(f)
+    print(out, "总页数", len(writer.pages), "正文", counts[4], "前置", base,
+          "补白", blank_before, blank_after)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,67 @@
+site_name: 怎样赞美别人
+site_description: 《怎样赞美别人》（李刚主编，中国文联出版公司 1999 年版）整理本
+site_author: 整理者
+site_url: https://zenyang-zanmei-bieren.readthedocs.io/
+copyright: 整理成果采用 CC BY-NC-ND 4.0 许可｜原书文字著作权归原权利人所有
+docs_dir: docs
+site_dir: site
+
+theme:
+  name: material
+  language: zh
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: brown
+      accent: deep orange
+      toggle:
+        icon: material/weather-night
+        name: 切换至深色
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: brown
+      accent: deep orange
+      toggle:
+        icon: material/weather-sunny
+        name: 切换至浅色
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.tracking
+    - content.code.copy
+    - search.suggest
+    - search.highlight
+
+markdown_extensions:
+  - pymdownx.details
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: false
+
+plugins:
+  - search:
+      lang: [zh]
+      jieba_dict_user: tools/jieba_userdict.txt
+
+extra_css:
+  - stylesheets/extra.css
+
+nav:
+  - 首页: index.md
+  - 卷首: frontmatter.md
+  - 序言: preface.md
+  - 第一章　为什么要学会赞美别人: ch01.md
+  - 第二章　能否慷慨赞美别人是衡量自己水平的标志: ch02.md
+  - 第三章　领导怎样称赞下属: ch03.md
+  - 第四章　怎样称赞领导: ch04.md
+  - 第五章　怎样称赞男人: ch05.md
+  - 第六章　怎样赞美女人: ch06.md
+  - 第七章　家长怎样称赞孩子: ch07.md
+  - 第八章　怎样赞美陌生人: ch08.md
+  - 第九章　怎样赞美长辈: ch09.md
+  - 第十章　怎样赞美年轻人: ch10.md
+  - 第十一章　赞美别人的一般技巧: ch11.md
+  - 第十二章　赞美别人的忌讳: ch12.md
+  - 附录　整理勘误: errata.md

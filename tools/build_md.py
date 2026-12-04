@@ -1,0 +1,367 @@
+"""把 work/ocr/*.json 结构化为 Markdown。
+
+规则：
+- 顶部页眉（页眉线 + 页码）按纵向位置剔除；扫描水印按文本模式剔除
+- 段落靠「首行缩进」判定；跨页时若下一页首行不缩进且上段无句末标点则续接
+- 章标题按 `第X章` + 大字号；节标题按「大字号 + 与本章节标题表模糊匹配」定位，
+  标题文字取 book.py 里的实测表（含原书正文用字，与目录小异处已核对原图）
+- 左右同时内缩的连续行视为引文块
+- 每页起始插入 <!-- p印刷页码 --> 隐藏标记
+"""
+import argparse
+import difflib
+import json
+import re
+from pathlib import Path
+from statistics import median
+
+ROOT = Path(__file__).resolve().parent.parent
+OCR = ROOT / "work" / "ocr"
+
+HEADER_Y_RATIO = 0.1445
+PRINTED_OFFSET = 19
+WATERMARK = re.compile(r"PDG|读书\s*解闷")
+PART_TITLE = re.compile(r"$^")  # 本书无篇，占位不匹配
+# 段落可以在此收尾的标点。冒号、分号也在内：原书常以「……有以下几个方面：」
+# 引出下一段，若把冒号当作「未收尾」，下一段会被并进引导句。见 AGENTS.md 第九节。
+PARA_STOP = "。！？…”』」）.!?：；"
+CROSS_STOP = "。！？…”』」）.!?"
+CH_RE = re.compile(r"^第[一二三四五六七八九十百]+章")
+SEC_RE = re.compile(r"^第[一二三四五六七八九十]+节")
+SUB_RE = re.compile(r"^\d{1,2}[.、](?!\d)\s*\S")
+CIRC_RE = re.compile(r"^[①②③④⑤⑥⑦⑧⑨⑩]")
+# 列举项起始：圈号、阿拉伯编号、第X，、其X，、首先/其次/再次/最后。
+# 原书每条列举项独立成段（首行缩进两字），引导句常以冒号收尾，须另起。
+ITEM_RE = re.compile(
+    r"^([①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳]|\d{1,2}[.、](?!\d)"
+    r"|第[一二三四五六七八九十]+，|其[一二三四五六七八九十]+，"
+    r"|首先，|其次，|再次，|最后，)"
+)
+PUNCT_MAP = {",": "，", ";": "；", ":": "：", "!": "！", "?": "？"}
+CN_NUM = "一二三四五六七八九十"
+
+
+def load(page: int):
+    p = OCR / f"p-{page:03d}.json"
+    if not p.exists():
+        return None
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def norm_text(s: str) -> str:
+    s = s.strip()
+    if re.search(r"[\u4e00-\u9fff]", s):
+        s = "".join(PUNCT_MAP.get(ch, ch) for ch in s)
+        s = s.replace("(", "（").replace(")", "）")
+        s = re.sub(r"(?<=[\u4e00-\u9fff，。；：！？、“”‘’（）])\s+(?=[\u4e00-\u9fff])", "", s)
+    return s
+
+
+def norm_key(s: str) -> str:
+    """标题比对用：去空白、去标点、去行首序号。"""
+    s = re.sub(r"\s+", "", s)
+    s = re.sub(r"[，。、；：！？“”‘’（）《》〈〉…—·.,;:!?\"'()\[\]]", "", s)
+    s = re.sub(rf"^[{CN_NUM}]+(?=[\u4e00-\u9fff])", "", s)
+    return s
+
+
+def clean_lines(doc):
+    h = doc["height"]
+    out = []
+    for L in doc["lines"]:
+        t = norm_text(L["text"])
+        if not t or L["y1"] < h * HEADER_Y_RATIO or WATERMARK.search(t) or PART_TITLE.match(t):
+            continue
+        # 页眉区漏网的孤立页码（奇偶页左右位置不同，只按纵向位置判断）
+        if re.fullmatch(r"\d{1,4}", t) and L["y1"] < h * 0.2:
+            continue
+        out.append({**L, "text": t, "h": L["y1"] - L["y0"]})
+    # 同一物理行内的多段文字按 x 排序，避免「第三章」与章名颠倒
+    out.sort(key=lambda z: (z["y0"], z["x0"]))
+    hs = [z["h"] for z in out if len(z["text"]) >= 6]
+    tol = (median(hs) if hs else 50) * 0.5
+    out.sort(key=lambda z: (round(z["y0"] / tol), z["x0"]))
+    return out
+
+
+def page_metrics(lines):
+    left = min(L["x0"] for L in lines)
+    right = max(L["x1"] for L in lines)
+    cw = median([(L["x1"] - L["x0"]) / max(len(L["text"]), 1) for L in lines]) or 50
+    return left, right, cw
+
+
+def match_section(cand: str, state):
+    """把候选大字号块与本章节标题表比对，返回匹配到的下标；None 表示不是标题。"""
+    secs, idx = state["secs"], state["idx"]
+    if idx >= len(secs):
+        return None
+    key = norm_key(cand)
+    if len(key) < 4:
+        return None
+
+    def ratio(t):
+        return difflib.SequenceMatcher(None, key, norm_key(t)).ratio()
+
+    r0 = ratio(secs[idx][2])
+    if r0 >= 0.55:
+        return idx
+    if idx + 1 < len(secs):
+        r1 = ratio(secs[idx + 1][2])
+        if r1 >= 0.72 and r1 > r0:
+            print(f"[warn] 节标题跳号：未匹配「{secs[idx][2][:14]}」，按「{secs[idx + 1][2][:14]}」处理")
+            return idx + 1
+    return None
+
+
+def parse_page(pno, doc, state):
+    """返回该页的块列表：[{kind, text, page, indent}]"""
+    lines = clean_lines(doc)
+    if not lines:
+        return []
+    left, right, cw = page_metrics(lines)
+    body_h = median([L["h"] for L in lines if len(L["text"]) >= 8] or [50])
+    blocks = []
+    i = 0
+    while i < len(lines):
+        L = lines[i]
+        t = L["text"]
+        big = L["h"] > body_h * 1.2 and len(t) >= 2
+
+        if CH_RE.match(t) and big:
+            parts, j = [t], i + 1
+            while j < len(lines) and lines[j]["h"] > body_h * 1.1 and lines[j]["y0"] - lines[j - 1]["y1"] < body_h * 1.5:
+                parts.append(lines[j]["text"])
+                j += 1
+            # 「第X章」后固定用全角空格，其余部分（章名可能被 OCR 拆成多行）直接相接。
+            # 不能按 parts 逐个 join：有的页把「第七章我们是否应该」排成一行。
+            head = CH_RE.match(parts[0]).group(0)
+            rest = parts[0][len(head):] + "".join(parts[1:])
+            blocks.append({"kind": "h1", "text": head + "\u3000" + rest.strip(), "page": pno})
+            i = j
+            continue
+
+        # 节标题：大字号、成块；先与本章标题表比对，命中才算标题
+        if big and len(t) >= 4 and not t.endswith(("。", "！", "？")):
+            parts, j = [t], i + 1
+            while (
+                j < len(lines)
+                and lines[j]["h"] > body_h * 1.15
+                and lines[j]["y0"] - lines[j - 1]["y0"] < body_h * 2.3
+                and len(lines[j]["text"]) >= 2
+                and not lines[j]["text"].startswith(("。", "，", "；", "：", "！", "？", "”"))
+            ):
+                parts.append(lines[j]["text"])
+                j += 1
+            cand = "".join(parts)
+            hit = match_section(cand, state)
+            if hit is not None:
+                lv, num, title = state["secs"][hit]
+                state["idx"] = hit + 1
+                # 标题序号有时被 OCR 拆成前置的单独一块（如「五」），丢弃
+                if blocks and blocks[-1]["kind"] == "p" and blocks[-1]["text"].strip() in tuple(CN_NUM):
+                    blocks.pop()
+                blocks.append({"kind": f"h{lv}", "text": f"{num}　{title}", "page": pno})
+                # 标题序号有时被 OCR 单独成行（如「三」），紧随标题之后，丢弃
+                while j < len(lines) and lines[j]["text"].strip() in tuple(CN_NUM):
+                    j += 1
+                i = j
+                continue
+
+        indent = L["x0"] - left > cw * 0.8
+        # 页内合并：本行缩进且上段已用标点收尾，才算新段；上段以字收尾
+        # （换行把字劈成两半）仍是续行。冒号、分号算「已收尾」。
+        # 例外一：列举项（「1.」「①」「第一，」）一律另起，否则会被并进
+        # 以冒号收尾的引导句。见 AGENTS.md 第九节。
+        # 例外二：编号小标题（「2. 虚心请教是高超的赞美」）之后若缩进，另起一段。
+        item_break = indent and ITEM_RE.match(t)
+        prev_closed = bool(blocks) and blocks[-1]["text"].endswith(tuple(PARA_STOP))
+        sub_head = (
+            bool(blocks)
+            and blocks[-1]["kind"] == "p"
+            and SUB_RE.match(blocks[-1]["text"])
+            and len(blocks[-1]["text"]) <= 40
+            and (len(t) > 24 or not t.endswith(("。", "，", "、")))
+        )
+        if (
+            blocks
+            and blocks[-1]["kind"] == "p"
+            and not SUB_RE.match(t)
+            and not CIRC_RE.match(t)
+            and not item_break
+            and not (sub_head and indent)
+            and (not indent or not prev_closed)
+        ):
+            blocks[-1]["text"] += t
+        else:
+            blocks.append({"kind": "p", "text": t, "page": pno, "indent": indent})
+        i += 1
+    return blocks
+
+
+def build(pages, sections=None):
+    state = {"secs": sections or [], "idx": 0}
+    out = []
+    for pno in pages:
+        doc = load(pno)
+        if doc is None:
+            continue
+        blocks = parse_page(pno, doc, state)
+        if not blocks:
+            continue
+        # 跨页续接：判据只有一条——下页首行有没有缩进。
+        # 不能用「上页末段是否以句末标点收尾」：段落可以在句子中间翻页，
+        # 页末那句带句号、下页仍顶格接排，仍是同一段（本书 p6→p7「因此，它代表了
+        # 一种正义」即此类）。见 AGENTS.md 第九节。
+        if out:
+            prev = out[-1]
+            while blocks:
+                first = blocks[0]
+                if prev["kind"] != "p" or first["kind"] != "p":
+                    break
+                # 首行缩进且上段以标点收尾 → 新段起点；首行缩进但上段以字收尾，
+                # 是原书把续行也缩进了，仍属同段。
+                if first.get("indent") and prev["text"].endswith(tuple(PARA_STOP)):
+                    break
+                if (
+                    SUB_RE.match(first["text"])
+                    or CIRC_RE.match(first["text"])
+                    or ITEM_RE.match(first["text"])
+                ):
+                    break
+                # 合并处把页码标记内联进段落，否则页码序列断号（机检会报跳号）。
+                # 标记是 HTML 注释，网页与 PDF 均不显示。
+                lastpage = prev.get("_lastpage", prev.get("page"))
+                if first["page"] != lastpage:
+                    prev["text"] += f"<!-- p{first['page'] - PRINTED_OFFSET} -->"
+                    prev["_lastpage"] = first["page"]
+                prev["text"] += first["text"]
+                blocks = blocks[1:]
+            if not blocks and prev.get("_lastpage", prev.get("page")) != pno:
+                prev["page_end"] = pno
+        if blocks:
+            blocks[0]["page_start"] = True
+        out.extend(blocks)
+    if sections and state["idx"] < len(sections):
+        print(f"[warn] 尚有 {len(sections) - state['idx']} 条节标题未定位：",
+              [s[2] for s in sections[state["idx"]:]])
+    return out
+
+
+def render(blocks, title):
+    lines = [f"# {title}", ""]
+    pending_page = None
+
+    def emit_page(p: int):
+        """插入页码标记；段内已内联同一标记时不重复插。"""
+        tag = f"<!-- p{p - PRINTED_OFFSET} -->"
+        last = next((x for x in reversed(lines) if x.strip()), "")
+        if tag in last:
+            return
+        lines.append(tag)
+
+    for b in blocks:
+        k, t = b["kind"], b["text"]
+        if k == "h1":
+            # 章标题不输出正文，其页码标记顺延到下一个块
+            if b.get("page_start"):
+                pending_page = b["page"]
+            continue
+        if b.get("page_start") or pending_page:
+            pno = b["page"] if b.get("page_start") else pending_page
+            pending_page = None
+            emit_page(pno)
+        if k == "h2":
+            lines += ["", f"## {t}", ""]
+        elif k == "h3":
+            lines += ["", f"### {t}", ""]
+        elif k == "bq":
+            lines += ["", f"> {t}", ""]
+        else:
+            # 己／已形近：本书扫描件中「自已、知已、补已、过已」均为「己」误识。
+            # 先摘掉页码标记再换字：跨页处标记会插在「自」与「已」之间，
+            # 不摘就换不到（第三章 p61 即此类）。
+            plain, marks = _detach_marks(t)
+            for _a, _b in (("自已", "自己"), ("知已", "知己"), ("补已", "补己"), ("过已", "过己")):
+                plain = plain.replace(_a, _b)
+            t = _attach_marks(plain, marks)
+            # 省略号统一为「……」（原书扫描常识成三点、四点、六点）
+            t = re.sub(r"\.{3,}", "……", t)
+            # 行首「12.」转义，避免被 Markdown 当成有序列表
+            t = re.sub(r"^(\d{1,2})\.(?=\s*\S)", r"\1\\.", t)
+            lines += [t, ""]
+        if b.get("page_end"):
+            emit_page(b["page_end"])
+            lines.append("")
+    return "\n".join(lines).replace("\n\n\n", "\n\n")
+
+
+MARK_RE = re.compile(r"<!--\s*p\d+\s*-->")
+
+
+def _detach_marks(text):
+    """把页码标记摘出来，返回（纯文字, [[位置, 标记], ...]）。
+
+    订正表里的 from／to 是照「无标记」的正文写的。跨页合并会把 <!-- pN -->
+    内联进段落，若不摘掉，凡是跨页的订正都会匹配不上，文字就悄悄退回 OCR 原样。
+    """
+    out, marks, pos, length = [], [], 0, 0
+    for m in MARK_RE.finditer(text):
+        seg = text[pos:m.start()]
+        out.append(seg)
+        length += len(seg)
+        marks.append([length, m.group(0)])
+        pos = m.end()
+    out.append(text[pos:])
+    return "".join(out), marks
+
+
+def _attach_marks(text, marks):
+    for pos, tag in sorted(marks, key=lambda x: -x[0]):
+        p = min(pos, len(text))
+        text = text[:p] + tag + text[p:]
+    return text
+
+
+def apply_fixes(text: str, quiet: bool = False) -> str:
+    """应用 work/fixes.json 中人工核对过的订正（OCR 错误，非原书排版疑误）。"""
+    p = ROOT / "work" / "fixes.json"
+    if not p.exists():
+        return text
+    flat, marks = _detach_marks(text)
+    for item in json.loads(p.read_text(encoding="utf-8")):
+        old, new = item["from"], item["to"]
+        start, hit = 0, False
+        while True:
+            i = flat.find(old, start)
+            if i < 0:
+                break
+            hit = True
+            flat = flat[:i] + new + flat[i + len(old):]
+            delta = len(new) - len(old)
+            for mk in marks:
+                if mk[0] > i:
+                    mk[0] += delta
+            start = i + len(new)
+        if not hit and not quiet:
+            print(f"[warn] 订正未命中：{old[:20]}")
+    return _attach_marks(flat, marks)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("start", type=int)
+    ap.add_argument("end", type=int)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--title", default="")
+    args = ap.parse_args()
+    blocks = build(range(args.start, args.end + 1))
+    h1 = next((b["text"] for b in blocks if b["kind"] == "h1"), args.title)
+    text = render(blocks, args.title or h1)
+    text = apply_fixes(text)
+    Path(args.out).write_text(text, encoding="utf-8")
+    print(f"{args.out}: {len(text)} 字，{len(blocks)} 块，标题「{args.title or h1}」")
+
+
+if __name__ == "__main__":
+    main()

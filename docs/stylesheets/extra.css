@@ -1,0 +1,151 @@
+/* 《怎样赞美别人》站点样式 */
+
+:root {
+  --wb-line: #d9cfc4;
+  --wb-tint: #faf7f3;
+  --wb-accent: #7a5c45;
+}
+
+.md-typeset {
+  font-size: 0.78rem;
+  line-height: 1.85;
+}
+
+/* 正文首行缩进两字；引文、表格、折叠块内不缩进 */
+.md-typeset p {
+  text-indent: 2em;
+  margin: 0.55em 0;
+}
+
+.md-typeset blockquote p,
+.md-typeset table p,
+.md-typeset .admonition p,
+.md-typeset details p,
+.md-typeset .book-cover p,
+.md-typeset li p {
+  text-indent: 0;
+}
+
+/* 提要、引文：左竖线 + 淡底 + 楷体 */
+.md-typeset blockquote {
+  margin: 1em 0 1.1em;
+  padding: 0.55em 1em 0.55em 1.1em;
+  border-left: 3px solid var(--wb-accent);
+  background: var(--wb-tint);
+  font-family: "KaiTi", "STKaiti", "楷体", serif;
+  font-size: 0.95em;
+  color: #333;
+}
+
+.md-typeset blockquote p {
+  margin: 0.25em 0;
+}
+
+/* 首页文字版封面 */
+.book-cover {
+  text-align: center;
+  padding: 2.2rem 1rem 2.4rem;
+  margin-bottom: 1.4rem;
+  border: 1px solid var(--wb-line);
+  background: linear-gradient(180deg, #fdfbf8 0%, #f6f1ea 100%);
+}
+
+.book-cover .bc-series {
+  font-size: 0.72rem;
+  letter-spacing: 0.3em;
+  color: #6b5b4d;
+  margin: 0 0 1.5rem;
+}
+
+.book-cover .bc-title {
+  font-family: "SimHei", "Heiti SC", sans-serif;
+  font-size: 2.1rem;
+  letter-spacing: 0.28em;
+  margin: 0 0 0.9rem;
+  color: #2f2620;
+}
+
+.book-cover .bc-sub {
+  font-size: 0.86rem;
+  color: #5b5047;
+  margin: 0 0 2.2rem;
+  letter-spacing: 0.08em;
+}
+
+.book-cover .bc-editor {
+  font-size: 0.78rem;
+  color: #5b5047;
+  margin: 0 0 0.55rem;
+}
+
+.book-cover .bc-editor {
+  font-size: 0.78rem;
+  color: #5b5047;
+  margin: 0 0 0.55rem;
+}
+
+.book-cover .bc-author {
+  font-size: 0.82rem;
+  margin: 0 0 2.2rem;
+}
+
+.book-cover .bc-pub {
+  font-family: "SimHei", "Heiti SC", sans-serif;
+  font-size: 0.92rem;
+  letter-spacing: 0.2em;
+  margin: 0;
+}
+
+/* 序言末尾署名 */
+.signature {
+  text-align: right;
+  margin: 1.6rem 1.2rem 0 0;
+}
+
+.signature p {
+  text-indent: 0;
+  margin: 0;
+}
+
+/* 章标题与节标题 */
+.md-typeset h1 {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.md-typeset h2 {
+  font-size: 1.12rem;
+  margin-top: 1.8em;
+}
+
+.md-typeset h3 {
+  font-size: 0.95rem;
+  margin-top: 1.4em;
+}
+
+/* 折叠块配色与主色一致 */
+.md-typeset details {
+  border-left-color: var(--wb-accent);
+  background: #fff;
+}
+
+.md-typeset details > summary {
+  color: var(--wb-accent);
+}
+
+/* 隐藏 RTD 注入的浮层 */
+readthedocs-flyout,
+readthedocs-notification,
+readthedocs-search {
+  display: none !important;
+}
+
+/* 页码标记不占位 */
+.md-typeset p:empty {
+  display: none;
+}
+
+@media print {
+  .md-header, .md-sidebar, .md-footer, .md-search { display: none; }
+  .md-content { max-width: none; }
+}
