@@ -552,7 +552,8 @@ def main():
         "/Creator": "MkDocs + Edge CDP + pypdf",
     })
 
-    out = ROOT / "怎样赞美别人_离线阅读版.pdf"
+    out = ROOT / "docs" / "files" / "怎样赞美别人_离线阅读版.pdf"
+    out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "wb") as f:
         writer.write(f)
     print(out, "总页数", len(writer.pages), "正文", counts[4], "前置", base,
