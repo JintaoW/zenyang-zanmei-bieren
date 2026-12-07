@@ -7,7 +7,21 @@
 :root {
   --book-font: "Songti SC", "SimSun", "宋体", "Source Han Serif SC", "Noto Serif CJK SC", serif;
   --head-font: "Heiti SC", "SimHei", "黑体", "Source Han Sans SC", "Noto Sans CJK SC", sans-serif;
+}
+
+/* --ink 必须在 body 上取值：自定义属性在「声明它的那个元素」上就算好，
+   写进 :root 会按浅色分支定格，body 上的 slate 值再也传不进去，
+   深色模式下就成了黑字压深底。 */
+body {
   --ink: var(--md-default-fg-color);
+  --note-accent: #8a6a4f;
+  --note-ink: #6d4c41;
+  --note-bg: rgba(138, 106, 79, 0.1);
+}
+body[data-md-color-scheme="slate"] {
+  --note-accent: #c9a882;
+  --note-ink: #e9d9c8;
+  --note-bg: rgba(201, 168, 130, 0.14);
 }
 
 /* 正文 */
@@ -199,19 +213,19 @@
   }
 }
 
-/* 折叠块统一用站点棕色 */
+/* 折叠块统一用站点棕色，深色下改暖调浅棕，不出现刺眼白块 */
 .md-typeset details.note,
 .md-typeset .admonition.note {
-  border-color: #8a6a4f;
+  border-color: var(--note-accent);
 }
 .md-typeset details.note > summary,
 .md-typeset .admonition.note > .admonition-title {
-  background-color: rgba(138, 106, 79, 0.1);
-  color: #6d4c41;
+  background-color: var(--note-bg);
+  color: var(--note-ink);
 }
 .md-typeset details.note > summary::before,
 .md-typeset .admonition.note > .admonition-title::before {
-  background-color: #8a6a4f;
+  background-color: var(--note-accent);
 }
 
 /* ===== Read the Docs 注入元素 =====
