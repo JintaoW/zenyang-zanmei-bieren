@@ -9,6 +9,9 @@ site_dir: site
 theme:
   name: material
   language: zh
+  # 不加载 Google Fonts：正文用系统宋体，标题用系统黑体，见 extra.css。
+  # 国内访问 fonts.googleapis.com 常被阻断，开着会让首屏等字体超时。
+  font: false
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default

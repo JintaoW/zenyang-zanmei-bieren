@@ -1,44 +1,93 @@
-/* 《怎样赞美别人》站点样式 */
+/* ===== 《怎样赞美别人》阅读版式 =====
+   与《老实人启蒙》同一套参数：正文宋体、标题黑体、首行缩进两字、
+   段间不留空隙、行宽 46rem；引文块用楷体区分。
+   本书另有两项自有内容：首页文字版封面（.book-cover）、深浅色双主题。
+   颜色一律取 Material 主题变量，深色模式下自动跟随，不写死。 */
 
 :root {
-  --wb-line: #d9cfc4;
-  --wb-tint: #faf7f3;
-  --wb-accent: #7a5c45;
+  --book-font: "Songti SC", "SimSun", "宋体", "Source Han Serif SC", "Noto Serif CJK SC", serif;
+  --head-font: "Heiti SC", "SimHei", "黑体", "Source Han Sans SC", "Noto Sans CJK SC", sans-serif;
+  --ink: var(--md-default-fg-color);
 }
 
+/* 正文 */
 .md-typeset {
-  font-size: 0.78rem;
-  line-height: 1.85;
+  font-family: var(--book-font);
+  font-size: 0.95rem;
+  line-height: 1.95;
+  color: var(--ink);
+  letter-spacing: 0.02em;
 }
 
-/* 正文首行缩进两字；引文、表格、折叠块内不缩进 */
+/* 行宽：正文区限制在约 40 字，避免宽屏下一行过长 */
+.md-content__inner {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding-bottom: 3rem;
+}
+.md-grid {
+  max-width: 78rem;
+}
+
+/* 标题 */
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3,
+.md-typeset h4 {
+  font-family: var(--head-font);
+  color: var(--ink);
+  font-weight: 600;
+}
+.md-typeset h1 {
+  font-size: 1.7rem;
+  text-align: center;
+  margin: 1.2rem 0 2.2rem;
+  letter-spacing: 0.08em;
+}
+.md-typeset h2 {
+  font-size: 1.15rem;
+  margin: 2.4rem 0 1rem;
+  padding-bottom: 0.2rem;
+  border-bottom: 1px solid var(--md-default-fg-color--lightest);
+}
+.md-typeset h3 {
+  font-size: 1rem;
+  margin: 1.8rem 0 0.6rem;
+}
+
+/* 段落：首行缩进两字，段间不留空隙 */
 .md-typeset p {
+  margin: 0;
   text-indent: 2em;
-  margin: 0.55em 0;
+}
+.md-typeset p + p {
+  margin-top: 0;
+}
+.md-typeset h2 + p,
+.md-typeset h3 + p {
+  margin-top: 0;
 }
 
-.md-typeset blockquote p,
-.md-typeset table p,
-.md-typeset .admonition p,
-.md-typeset details p,
-.md-typeset .book-cover p,
-.md-typeset li p {
-  text-indent: 0;
-}
-
-/* 提要、引文：左竖线 + 淡底 + 楷体 */
+/* 引文块（原书以楷体区分的提要、引文） */
 .md-typeset blockquote {
-  margin: 1em 0 1.1em;
-  padding: 0.55em 1em 0.55em 1.1em;
-  border-left: 3px solid var(--wb-accent);
-  background: var(--wb-tint);
-  font-family: "KaiTi", "STKaiti", "楷体", serif;
-  font-size: 0.95em;
-  color: #333;
+  font-family: "Kaiti SC", "KaiTi", "楷体", var(--book-font);
+  border-left: 3px solid var(--md-default-fg-color--lighter);
+  background: none;
+  color: var(--ink);
+  margin: 1.2rem 0;
+  padding: 0.2rem 0 0.2rem 1rem;
+}
+.md-typeset blockquote p {
+  text-indent: 2em;
 }
 
-.md-typeset blockquote p {
-  margin: 0.25em 0;
+/* 不缩进的场合：表格、折叠块、列表、封面、署名 */
+.md-typeset table p,
+.md-typeset details p,
+.md-typeset li p,
+.md-typeset .book-cover p,
+.md-typeset .signature p {
+  text-indent: 0;
 }
 
 /* 首页文字版封面 */
@@ -46,98 +95,73 @@
   text-align: center;
   padding: 2.2rem 1rem 2.4rem;
   margin-bottom: 1.4rem;
-  border: 1px solid var(--wb-line);
-  background: linear-gradient(180deg, #fdfbf8 0%, #f6f1ea 100%);
+  border: 1px solid var(--md-default-fg-color--lightest);
+  background: var(--md-code-bg-color);
 }
-
 .book-cover .bc-series {
   font-size: 0.72rem;
   letter-spacing: 0.3em;
-  color: #6b5b4d;
   margin: 0 0 1.5rem;
+  color: var(--md-default-fg-color--light);
 }
-
 .book-cover .bc-title {
-  font-family: "SimHei", "Heiti SC", sans-serif;
+  font-family: var(--head-font);
   font-size: 2.1rem;
   letter-spacing: 0.28em;
   margin: 0 0 0.9rem;
-  color: #2f2620;
+  color: var(--ink);
+  text-indent: 0.28em; /* 抵消末字后的字距，视觉居中 */
 }
-
 .book-cover .bc-sub {
   font-size: 0.86rem;
-  color: #5b5047;
   margin: 0 0 2.2rem;
   letter-spacing: 0.08em;
+  color: var(--md-default-fg-color--light);
 }
-
-.book-cover .bc-editor {
-  font-size: 0.78rem;
-  color: #5b5047;
-  margin: 0 0 0.55rem;
-}
-
-.book-cover .bc-editor {
-  font-size: 0.78rem;
-  color: #5b5047;
-  margin: 0 0 0.55rem;
-}
-
+.book-cover .bc-editor,
 .book-cover .bc-author {
   font-size: 0.82rem;
-  margin: 0 0 2.2rem;
+  margin: 0 0 0.55rem;
+  color: var(--md-default-fg-color--light);
 }
-
+.book-cover .bc-author {
+  margin-bottom: 2.2rem;
+}
 .book-cover .bc-pub {
-  font-family: "SimHei", "Heiti SC", sans-serif;
+  font-family: var(--head-font);
   font-size: 0.92rem;
   letter-spacing: 0.2em;
   margin: 0;
 }
 
 /* 序言末尾署名 */
-.signature {
+.md-typeset .signature {
   text-align: right;
-  margin: 1.6rem 1.2rem 0 0;
+  margin: 2.2rem 1.6rem 0 0;
 }
-
-.signature p {
-  text-indent: 0;
+.md-typeset .signature p {
   margin: 0;
+  line-height: 2;
 }
 
-/* 章标题与节标题 */
-.md-typeset h1 {
-  font-weight: 700;
-  letter-spacing: 0.02em;
+/* 首页信息表 */
+.md-typeset table:not([class]) {
+  font-size: 0.8rem;
+}
+.md-typeset table:not([class]) th {
+  background: var(--md-default-fg-color--lightest);
+  font-family: var(--head-font);
+}
+.md-typeset table:not([class]) td {
+  padding: 0.32em 0.6em;
+}
+.md-typeset table:not([class]) th {
+  padding: 0.4em 0.6em;
 }
 
-.md-typeset h2 {
-  font-size: 1.12rem;
-  margin-top: 1.8em;
-}
-
-.md-typeset h3 {
-  font-size: 0.95rem;
-  margin-top: 1.4em;
-}
-
-/* 折叠块配色与主色一致 */
-.md-typeset details {
-  border-left-color: var(--wb-accent);
-  background: #fff;
-}
-
-.md-typeset details > summary {
-  color: var(--wb-accent);
-}
-
-/* 隐藏 RTD 注入的浮层 */
-readthedocs-flyout,
-readthedocs-notification,
-readthedocs-search {
-  display: none !important;
+/* 页脚导航与侧栏字号略小 */
+.md-nav {
+  font-size: 0.7rem;
 }
 
 /* 页码标记不占位 */
@@ -145,7 +169,56 @@ readthedocs-search {
   display: none;
 }
 
+/* 打印 / PDF 导出 */
 @media print {
-  .md-header, .md-sidebar, .md-footer, .md-search { display: none; }
-  .md-content { max-width: none; }
+  .md-header,
+  .md-sidebar,
+  .md-footer,
+  .md-content__button {
+    display: none !important;
+  }
+  .md-main__inner,
+  .md-content__inner {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  .md-typeset {
+    font-size: 10.5pt;
+    line-height: 1.75;
+  }
+  .md-typeset h1 {
+    page-break-before: always;
+  }
+  .md-typeset h1:first-of-type {
+    page-break-before: avoid;
+  }
+  .md-typeset h2,
+  .md-typeset h3 {
+    page-break-after: avoid;
+  }
+}
+
+/* 折叠块统一用站点棕色 */
+.md-typeset details.note,
+.md-typeset .admonition.note {
+  border-color: #8a6a4f;
+}
+.md-typeset details.note > summary,
+.md-typeset .admonition.note > .admonition-title {
+  background-color: rgba(138, 106, 79, 0.1);
+  color: #6d4c41;
+}
+.md-typeset details.note > summary::before,
+.md-typeset .admonition.note > .admonition-title::before {
+  background-color: #8a6a4f;
+}
+
+/* ===== Read the Docs 注入元素 =====
+   免费版在右下角放版本切换浮标与通知条，本站只有一个版本，
+   浮标只遮挡正文，隐藏之；RTD 搜索也一并隐藏，避免与 Material 搜索抢快捷键。 */
+readthedocs-flyout,
+readthedocs-notification,
+readthedocs-search {
+  display: none !important;
 }
