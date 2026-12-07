@@ -5,7 +5,7 @@ hide:
 
 # 怎样赞美别人
 
-[下载离线阅读版（PDF，2.9 MB）](files/怎样赞美别人_离线阅读版.pdf){ .md-button .md-button--primary download="怎样赞美别人_离线阅读版.pdf" }
+[下载离线阅读版（PDF，6.4 MB）](files/怎样赞美别人_离线阅读版.pdf){ .md-button .md-button--primary download="怎样赞美别人_离线阅读版.pdf" }
 
 <div class="book-cover" markdown>
 
