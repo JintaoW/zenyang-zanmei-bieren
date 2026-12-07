@@ -10,4 +10,6 @@ mkdocs:
 
 python:
   install:
-    - requirements: requirements.txt
+    # 只装建站点所需的最小依赖。根目录 requirements.txt 是完整流水线依赖，
+    # 含 OCR（rapidocr／onnxruntime／opencv）数百 MB，RTD 用不上。
+    - requirements: requirements-docs.txt
