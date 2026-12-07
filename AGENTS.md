@@ -103,7 +103,7 @@
 5. **p275「二人结为金兰之好」**：指费孝通与王同惠成婚，当为「秦晋之好」，属改词，不改正文，仅记勘误。
 6. **p295「赞美其专长的人也最好」**：疑为「也最多」，不改正文，仅记存疑。
 7. **站点 slug**：定为 `zenyang-zanmei-bieren`，与 PDF 文件名一致，不再改。
-8. **发布**：Read the Docs 站点 `zenyang-zanmei-bieren`，仓库 `JintaoW/zenyang-zanmei-bieren`，站点根 `https://zenyang-zanmei-bieren.readthedocs.io/`；`.readthedocs.yaml` 用 ubuntu-24.04 + Python 3.13 + `requirements.txt`。仓库地址只写在此处与 git 远端，不上站点、不进 README、不进 PDF 属性。
+8. **发布**：已上线。站点 `https://zenyang-zanmei-bieren.readthedocs.io/`（根径 302 到 `/zh-cn/latest/`，与基准书同）；RTD 项目名与仓库名同为 `zenyang-zanmei-bieren`，仓库 `JintaoW/zenyang-zanmei-bieren`（public，RTD 社区版硬性要求）；接的是 Read the Docs GitHub App，不是手配 webhook。`.readthedocs.yaml` 用 ubuntu-24.04 + Python 3.13 + `requirements-docs.txt`（只装站点依赖，根 `requirements.txt` 的 OCR 包不上）。仓库地址只写在此处与 git 远端，不上站点、不进 README、不进 PDF 属性。
 
 ## 九、定稿约定（2026-12-02 定）
 
@@ -231,3 +231,20 @@
 `toc.permalink` 维持 `false`（阅读版不需每节 ¶ 锚点），`navigation.tracking`、`content.code.copy`、`site_author`、`site_dir` 维持原样。窄屏首页下载按钮溢出 38px 与基准书同源，两本均未改。
 
 复验：`mkdocs build --strict` 退出码 0；深色下正文 `rgba(226,228,233,.82)`、封面底 `rgb(39,42,53)`、折叠块标题 `rgb(233,217,200)`，无白块。
+
+### 上线验收（2026-12-07 20:15）
+
+RTD 首次构建完成，线上抽查全过：
+
+| 项 | 实测 |
+|---|---|
+| 入口 | `/` → 302 → `/zh-cn/latest/`；`/ch01/` 直接打根径会 404，须带语言版本段（与基准书同，非缺陷） |
+| 页面 | 首页 21,932 字节、第一章 59,168、第十二章 33,859、附录 34,873、卷首 25,420，全 200 |
+| PDF | `files/怎样赞美别人_离线阅读版.pdf` 200，3,382,385 字节，与本地一致 |
+| 搜索 | `search_index.json` 1,768,857 字节；义菊／恭维／忌讳各命中 2 条，均带高亮 |
+| 版式 | 首行缩进 38px÷19px＝2em，宋体；导航 16 项顺序正确 |
+| 深色 | 正文 `rgba(226,228,233,.82)`，scheme=slate，无白块 |
+| RTD 注入 | `readthedocs-flyout` 实测 `display:none`，右下角无浮标 |
+| 勘误表 | 80 行（79 条数据＋表头），宽 748px，页面无横向溢出 |
+
+RTD 那边连着 GitHub App，此后推 `main` 即自动重建，无需再手动点。
