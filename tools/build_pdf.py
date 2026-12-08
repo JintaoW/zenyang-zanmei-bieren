@@ -54,13 +54,13 @@ TIGHT = {"ch10"}
 EXTS = ["attr_list", "md_in_html", "tables", "admonition", "toc"]
 
 CSS = """
-/* 奇偶页镜像：内侧（装订侧）23mm，外侧 19mm，版心仍为 134mm */
+/* 奇偶页镜像：内侧（装订侧）23mm，外侧 19mm，版心 134mm */
 @page { size: 176mm 250mm; margin: 20mm 19mm 20mm 23mm; }
 @page :left { margin-left: 19mm; margin-right: 23mm; }
 * { box-sizing: border-box; }
 body {
   font-family: "FangSong", "STFangsong", "仿宋", serif;
-  font-size: 10.5pt; line-height: 1.68; color: #000; margin: 0;
+  font-size: 11pt; line-height: 1.68; color: #000; margin: 0;
   text-align: justify; text-justify: inter-ideograph;
 }
 /* ---------- 封面 ---------- */
@@ -153,8 +153,8 @@ h2 {
 /* 卷首里「名人研究案例辑录」另起一页，页面顶端不再留 1.6em 空当 */
 h2.newpage { page-break-before: always; margin-top: 0; }
 /* 名人案例另起一页后，正文仅比整页多出三行，收紧行距收回一页，免得末页只剩一段 */
-section.frontlist { line-height: 1.55; }
-section.frontlist p { margin: 0.24em 0; }
+section.frontlist { line-height: 1.50; }
+section.frontlist p { margin: 0; }
 h3 {
   font-family: "SimHei", sans-serif; font-size: 12pt;
   margin: 1.25em 0 0.45em; page-break-after: avoid;
