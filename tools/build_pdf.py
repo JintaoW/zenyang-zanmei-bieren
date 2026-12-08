@@ -84,14 +84,14 @@ body {
 /* ---------- 版权页 ---------- */
 .copyright {
   page-break-after: auto; padding-top: 8mm;
-  font-size: 9pt; line-height: 1.75;
+  font-size: 10pt; line-height: 1.7;
 }
 .copyright .cip {
-  font-size: 8.5pt; line-height: 1.65; margin-bottom: 5mm;
+  font-size: 9pt; line-height: 1.7; margin-bottom: 5mm;
 }
 .copyright table.credits { border: none; width: 100%; margin: 0; }
 .copyright table.credits td {
-  border: none; padding: 0.1em 0; font-size: 9pt;
+  border: none; padding: 0.1em 0; font-size: 10pt;
   line-height: 1.6; vertical-align: top;
 }
 .copyright table.credits td.k {
@@ -100,11 +100,11 @@ body {
 }
 .copyright table.credits td.v { padding-left: 0.15em; }
 .copyright .legal {
-  font-size: 8.8pt; margin-top: 4mm;
+  font-size: 9pt; margin-top: 4mm;
 }
 .copyright .colophon {
   margin-top: 4mm; padding-top: 3mm; border-top: 0.5pt dashed #bbb;
-  font-size: 8.8pt; color: #333; line-height: 1.85; text-align: justify;
+  font-size: 9pt; color: #333; line-height: 1.85; text-align: justify;
 }
 /* ---------- 目次 ---------- */
 .toc { page-break-after: always; padding-top: 6mm; }
