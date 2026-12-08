@@ -4,9 +4,10 @@
     python tools/build_pdf.py            # 只生成 work/print.html
     python tools/build_pdf.py --pdf      # 再打印成 PDF（带页脚页码）
 
-版式：ISO B5（176×250mm），正文仿宋，提要引文楷体，标题黑体；封面 → 版权页 → 目次 → 序言 → 正文。
+版式：ISO B5（176×250mm），正文仿宋，提要引文楷体，标题黑体；
+封面 → 版权页 → 卷首 → 序言 → 目次 → 正文，次序从原书。
 页脚页码由 Chromium 打印模板生成，只印在正文段，第一章首页为第 1 页；
-封面、版权页、目次、序言均不编页码，合书后按正文页码装订。
+封面、版权页、卷首、序言、目次均不编页码，合书后按正文页码装订。
 页码注释 <!-- pXXX --> 保留在 HTML 里，浏览器不渲染，PDF 中不可见。
 """
 import base64
@@ -283,7 +284,7 @@ def unit_order():
 
 
 def build_html(pages=None, blanks=None):
-    """生成四段 HTML：封面版权页、目次、序言、正文。
+    """生成五段 HTML：封面版权页、卷首、序言、目次、正文。
 
     pages 为 {章 key: 页码} 与 {"章 key#n": 本节页码}，用于在目次里填页码；
     取不到页码的条目（如序言）不画点线、不印页码。
@@ -717,10 +718,10 @@ def main():
 
     from pypdf import PdfReader, PdfWriter
 
-    seg = [WORK / "_front.pdf", WORK / "_toc.pdf", WORK / "_fm.pdf",
-           WORK / "_pre.pdf", WORK / "_main.pdf"]
-    apply_headers(seg[4], pages, order, blanks, WORK / "_main_hdr.pdf")
-    seg[4] = WORK / "_main_hdr.pdf"
+    apply_headers(WORK / "_main.pdf", pages, order, blanks, WORK / "_main_hdr.pdf")
+    # 前置次序从原书：封面、版权页、卷首、序言、目次，序言后才是目次
+    seg = [WORK / "_front.pdf", WORK / "_fm.pdf", WORK / "_pre.pdf",
+           WORK / "_toc.pdf", WORK / "_main_hdr.pdf"]
     readers = [PdfReader(str(p)) for p in seg]
     counts = [len(r.pages) for r in readers]
     mb = readers[0].pages[0].mediabox
@@ -730,10 +731,10 @@ def main():
     for p in seg[:4]:
         writer.append(str(p))
 
-    n_front, n_toc, n_fm, n_pre = counts[0], counts[1], counts[2], counts[3]
+    n_front, n_fm, n_pre, n_toc = counts[0], counts[1], counts[2], counts[3]
     # 前置页数取偶：正文首页落在物理奇数页，才能与镜像边距的装订方向一致。
-    # 奇数时在序言后补一页空白（书末空白页的常见位置）。
-    blank_before = (n_front + n_toc + n_fm + n_pre) % 2
+    # 奇数时在目次后补一页空白（前置末页，书末空白页的常见位置）。
+    blank_before = (n_front + n_fm + n_pre + n_toc) % 2
     if blank_before:
         writer.add_blank_page(width=pw, height=ph)
     writer.append(str(seg[4]))
@@ -742,14 +743,15 @@ def main():
     if blank_after:
         writer.add_blank_page(width=pw, height=ph)
 
-    base = n_front + n_toc + n_fm + n_pre + blank_before
+    base = n_front + n_fm + n_pre + n_toc + blank_before
     hs = headings()
     writer.add_outline_item(title="封面", page_number=0)
     writer.add_outline_item(title="版权页", page_number=1)
-    writer.add_outline_item(title="目次", page_number=n_front)
     writer.add_outline_item(title="卷首　内容提要·采访辑录·名人案例",
-                            page_number=n_front + n_toc)
-    writer.add_outline_item(title="序言　正直、善良的人更应该学点处世技巧", page_number=n_front + n_toc + n_fm)
+                            page_number=n_front)
+    writer.add_outline_item(title="序言　正直、善良的人更应该学点处世技巧",
+                            page_number=n_front + n_fm)
+    writer.add_outline_item(title="目次", page_number=n_front + n_fm + n_pre)
     for part, pkey, cs in PARTS:
         part_item = None
         if pkey and pkey in pages:
