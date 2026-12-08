@@ -150,6 +150,11 @@ h2 {
   font-family: "SimHei", sans-serif; font-size: 14.5pt;
   margin: 1.6em 0 0.6em; page-break-after: avoid; letter-spacing: 0.5pt;
 }
+/* 卷首里「名人研究案例辑录」另起一页，页面顶端不再留 1.6em 空当 */
+h2.newpage { page-break-before: always; margin-top: 0; }
+/* 名人案例另起一页后，正文仅比整页多出三行，收紧行距收回一页，免得末页只剩一段 */
+section.frontlist { line-height: 1.55; }
+section.frontlist p { margin: 0.24em 0; }
 h3 {
   font-family: "SimHei", sans-serif; font-size: 12pt;
   margin: 1.25em 0 0.45em; page-break-after: avoid;
@@ -249,6 +254,23 @@ def render(name):
     return md.convert(text)
 
 
+def frontmatter_html():
+    """卷首页：不印「卷首」「内容提要」两个标题。
+
+    原书这两处只是栏目名，正文起句自带「JR 人才调查中心一份调查报告显示」，
+    印出来反而像多了一层空标题；「名人研究案例辑录」另起一页。
+    """
+    html = render("frontmatter")
+    html = re.sub(r"<h1[^>]*>卷首</h1>\s*", "", html, count=1)
+    html = re.sub(r"<h2[^>]*>内容提要</h2>\s*", "", html, count=1)
+    html = re.sub(r'<h2([^>]*)>(JR 人才调查中心[^<]*)</h2>',
+                  r'<h2\1 class="newpage">\2</h2>', html)
+    m = re.search(r'<h2[^>]*class="newpage"[^>]*>JR 人才调查中心名人研究案例辑录', html)
+    if m:
+        html = html[:m.start()] + "<section class=\"frontlist\">" + html[m.start():] + "</section>"
+    return html
+
+
 def headings():
     """{章 key: [本节 h2 标题, ...]}，按原文顺序。"""
     out = {}
@@ -343,7 +365,7 @@ def build_html(pages=None, blanks=None):
     outs = {
         "front": COVER + COPYRIGHT,
         "toc": toc_html,
-        "frontmatter": render("frontmatter"),
+        "frontmatter": frontmatter_html(),
         "preface": render("preface"),
         "main": body_html,
     }
