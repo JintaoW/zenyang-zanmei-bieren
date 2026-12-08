@@ -350,8 +350,8 @@ def build_html(pages=None, blanks=None):
     fill = '<div class="recto-fill"></div>'
     body_html = "".join((fill if k in blanks else "") + h for k, h in body)
 
-    toc.insert(0, '<li class="lv1"><span class="tt">卷首　内容提要·采访辑录·名人案例</span></li>')
-    toc_html = '<div class="toc"><h1>目　次</h1><ul>\n' + "\n".join(toc) + "\n</ul></div>"
+    # 目次从原书：卷首（提要、辑录、案例）不入目次，首条即序言
+    toc_html = '<div class="toc"><h1>目　录</h1><ul>\n' + "\n".join(toc) + "\n</ul></div>"
 
     head = f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -773,7 +773,7 @@ def main():
                             page_number=n_front)
     writer.add_outline_item(title="序言　正直、善良的人更应该学点处世技巧",
                             page_number=n_front + n_fm)
-    writer.add_outline_item(title="目次", page_number=n_front + n_fm + n_pre)
+    writer.add_outline_item(title="目录", page_number=n_front + n_fm + n_pre)
     for part, pkey, cs in PARTS:
         part_item = None
         if pkey and pkey in pages:
