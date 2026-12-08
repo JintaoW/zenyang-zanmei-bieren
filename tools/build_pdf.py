@@ -87,11 +87,6 @@ body {
 }
 .copyright .cip {
   font-size: 8.5pt; line-height: 1.65; margin-bottom: 5mm;
-  padding-bottom: 3.5mm; border-bottom: 0.5pt solid #bbb;
-}
-.copyright .crtitle {
-  font-family: "SimHei", sans-serif; font-size: 15pt; text-align: center;
-  letter-spacing: 1.5pt; margin: 0 0 4.5mm;
 }
 .copyright table.credits { border: none; width: 100%; margin: 0; }
 .copyright table.credits td {
@@ -104,9 +99,7 @@ body {
 }
 .copyright table.credits td.v { padding-left: 0.15em; }
 .copyright .legal {
-  display: flex; justify-content: space-between;
-  font-size: 8.8pt; margin-top: 4mm; padding-top: 2.5mm;
-  border-top: 0.5pt solid #999;
+  font-size: 8.8pt; margin-top: 4mm;
 }
 .copyright .colophon {
   margin-top: 4mm; padding-top: 3mm; border-top: 0.5pt dashed #bbb;
@@ -215,26 +208,26 @@ COPYRIGHT = """
     Ⅰ．怎…　Ⅱ．李…　Ⅲ．人际关系-通俗读物　Ⅳ．C912.1<br>
     中国版本图书馆 CIP 数据核字（97）第 21295 号
   </div>
-  <div class="crtitle">怎样赞美别人</div>
   <table class="credits">
+    <tr><td class="k">书名</td><td>怎样赞美别人</td></tr>
     <tr><td class="k">主编</td><td>李刚</td></tr>
-    <tr><td class="k">作者</td><td>理纲　义菊　高富峰　薛凯　李毅</td></tr>
-    <tr><td class="k">丛书</td><td>JR 人际自助丛书</td></tr>
+    <tr><td class="k">出版</td><td>中国文联出版公司</td></tr>
+    <tr><td class="k">发行</td><td>中国文联出版公司　发行部</td></tr>
+    <tr><td class="k">地址</td><td>农展馆南里 10 号（100026）</td></tr>
+    <tr><td class="k">经销</td><td>新华书店总店北京发行所</td></tr>
     <tr><td class="k">责任编辑</td><td>王军</td></tr>
     <tr><td class="k">责任印制</td><td>胡元义</td></tr>
-    <tr><td class="k">出版发行</td><td>中国文联出版公司</td></tr>
-    <tr><td class="k">发行部</td><td>农展馆南里 10 号　邮编 100026</td></tr>
-    <tr><td class="k">经销</td><td>新华书店总店北京发行所</td></tr>
     <tr><td class="k">印刷</td><td>北京兰空印刷厂</td></tr>
-    <tr><td class="k">开本</td><td>850×1168 毫米 1/32　印张 9.625　插页 2 页</td></tr>
+    <tr><td class="k">开本</td><td>850×1168　1/32</td></tr>
     <tr><td class="k">字数</td><td>195 千字</td></tr>
+    <tr><td class="k">印张</td><td>9.625</td></tr>
+    <tr><td class="k">插页</td><td>2 页</td></tr>
     <tr><td class="k">版次</td><td>1999 年 2 月第 2 版第 1 次印刷</td></tr>
-    <tr><td class="k">印数</td><td>1—5300 册　定价 14.80 元</td></tr>
+    <tr><td class="k">印数</td><td>1—5300 册</td></tr>
     <tr><td class="k">书号</td><td>ISBN 7-5059-2807-4/I·2092</td></tr>
+    <tr><td class="k">定价</td><td>14.80 元</td></tr>
   </table>
-  <div class="legal">
-    <span>版权所有，翻印必究</span><span>如有印装质量问题，请直接与出版社联系</span>
-  </div>
+  <div class="legal">本书如有印装质量问题，请直接与出版社联系</div>
   <div class="colophon">
     本电子版据原书扫描件逐页识别整理。文字、标点、分章一仍其旧，原书排印疑误不改，
     仅订正识别过程中产生的明显字形错误。整理中所见原书疑误另见书末附录，备查而不入正文。
